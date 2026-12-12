@@ -225,3 +225,22 @@ def test_superseded_validation_cannot_enable_ingest(
             return app.query_one("#ingest_button", Button).disabled, app.query_one("#table", WorkPackageTable).loading
 
     assert asyncio.run(scenario()) == (True, False)
+
+
+def test_extra_csv_value_rejects_whole_file_and_allows_reload(fake_api: dict[str, dict], tmp_path: Path) -> None:
+    csv = tmp_path / "extra.csv"
+    csv.write_text(WITH_PROJECT + "Another task,,1,3,,,4,\n")
+
+    async def check() -> None:
+        app = OpenProjectImporterApp()
+        async with app.run_test(notifications=True) as pilot:
+            app.load_file(csv)
+            await settle(pilot)
+            assert app.data is None
+            assert app.results is None
+            assert any("CSV row 3" in str(toast.render()) for toast in app.query(Toast))
+            app.load_file(TEST_CSV)
+            await settle(pilot)
+            assert app.data
+
+    asyncio.run(check())

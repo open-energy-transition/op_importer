@@ -145,13 +145,23 @@ class OpenProjectImporterApp(App[int]):
                 )
                 return
 
-            data = list(reader)
+            data: list[CsvRow] = []
+            for row in reader:
+                # DictReader stores surplus values under a None key, even for a trailing comma.
+                if None in row:
+                    self.notify(
+                        f"CSV row {reader.line_num} has more values than headers.",
+                        title="CSV Format Error",
+                        severity="error",
+                    )
+                    return
+                data.append(row)
         for item in data:
             item.setdefault("project", None)
-            if item["startDate"]:
-                item["startDate"] = datetime.strptime(item["startDate"], "%d/%m/%Y")
-            if item["dueDate"]:
-                item["dueDate"] = datetime.strptime(item["dueDate"], "%d/%m/%Y")
+            for field in ("startDate", "dueDate"):
+                value = item[field]
+                if isinstance(value, str) and value:
+                    item[field] = datetime.strptime(value, "%d/%m/%Y")
         self.data = data
         self.apply_and_validate()
 
