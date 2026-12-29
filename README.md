@@ -23,6 +23,8 @@ Prepare a csv file with the headers:
     subject,description,status,work_package_type,startDate,dueDate
 
 An optional `project` column sets the target project ID per row. Dates use `DD/MM/YYYY`.
+If a start or due date is invalid, select the red `*` in that cell to see the
+expected format. Correct the CSV and reload it before ingesting the rows.
 
 Run the App from the command line, then:
 

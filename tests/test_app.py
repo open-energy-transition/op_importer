@@ -125,6 +125,44 @@ def test_error_without_column_is_notified_verbatim(fake_api: dict[str, dict], me
     assert f"Validation Error\nRow 1, priority: {message}" in validate_with_errors(fake_api, message).toasts
 
 
+def test_invalid_csv_dates_mark_their_cells_and_block_ingest(fake_api: dict[str, dict], tmp_path: Path) -> None:
+    csv = tmp_path / "work_packages.csv"
+    header = "subject,description,project,status,work_package_type,startDate,dueDate\n"
+    valid = "Valid,,4,1,3,01/09/2024,\n"
+    csv.write_text(header + "Task,,4,1,3,2024-09-01,31/02/2024\n" + valid)
+
+    async def check() -> None:
+        app = OpenProjectImporterApp()
+        async with app.run_test(notifications=True) as pilot:
+            app.load_file(csv)
+            await settle(pilot)
+            table = app.query_one("#table", WorkPackageTable)
+            ingest = app.query_one("#ingest_button", Button)
+            assert ingest.disabled
+            assert app.results is not None
+            assert set(app.results.validation_results) == {1}
+            assert str(table.get_cell("1", "startDate")) == "2024-09-01"
+            for field in ("startDate", "dueDate"):
+                cell = table.get_cell("0", field)
+                assert (cell.plain, cell.style) == ("*", "red")
+                table.move_cursor(row=0, column=table.get_column_index(field))
+                table.action_select_cursor()
+                await pilot.pause()
+                assert "DD/MM/YYYY" in app.query_one("#editor", TextArea).text
+
+            select_project(app, 1)
+            await settle(pilot)
+            assert ingest.disabled
+            assert str(table.get_cell("0", "startDate")) == "*"
+
+            csv.write_text(header + valid)
+            app.load_file(csv)
+            await settle(pilot)
+            assert not ingest.disabled
+
+    asyncio.run(check())
+
+
 def test_type_error_marks_cell_and_shows_message_when_selected(fake_api: dict[str, dict]) -> None:
     observed = validate_with_errors(fake_api, PRIORITY_ERROR)
 

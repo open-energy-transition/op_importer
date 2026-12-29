@@ -35,7 +35,9 @@ def extract_validation_errors(validation_errors: list) -> list[dict[str, str]]:
     return errors
 
 
-def main(input_file: list[dict]) -> ValidationResponseList:
+def main(
+    input_file: list[dict], *, row_errors: dict[int, list[dict[str, str]]] | None = None
+) -> ValidationResponseList:
     """Validate and Ingest a list of work packages
 
     Parameters
@@ -44,6 +46,9 @@ def main(input_file: list[dict]) -> ValidationResponseList:
         A list of dictionaries where the keys correspond to the fields
         required for defining a work package. Required fields are ``subject``,
         ``task`` and ``status``.
+    row_errors : dict, optional
+        Errors found while reading the input. Skip those rows before the API
+        form check and preserve the original row numbers.
 
     Returns
     -------
@@ -62,6 +67,10 @@ def main(input_file: list[dict]) -> ValidationResponseList:
     known_ids = validate.KnownIds.fetch()
 
     for index, item in enumerate(input_file):
+        if row_errors and row_errors.get(index):
+            validation_errors[index] = row_errors[index]
+            result.validation_status = False
+            continue
         error_list: list[dict[str, str]] = []
         # Use Pydantic model to validate the input data structure and types
         # before sending to API

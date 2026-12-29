@@ -89,6 +89,7 @@ class OpenProjectImporterApp(App[int]):
 
     def compose(self) -> ComposeResult:
         self.data: list[CsvRow] | None = None
+        self.date_errors: dict[int, list[dict[str, str]]] = {}
         self.results: ValidationResponseList | None = None
         self.project: dict | None = None
         self.get_data()
@@ -126,6 +127,7 @@ class OpenProjectImporterApp(App[int]):
         self.query_one("#ingest_button", Button).disabled = self.results is None or not self.results.validation_status
 
     def load_file(self, path: Path) -> None:
+        self.date_errors = {}
         self.workers.cancel_group(self, "validate")
         self.data = None
         self.results = None
@@ -146,12 +148,18 @@ class OpenProjectImporterApp(App[int]):
                 return
 
             data = list(reader)
-        for item in data:
+        for index, item in enumerate(data):
             item.setdefault("project", None)
-            if item["startDate"]:
-                item["startDate"] = datetime.strptime(item["startDate"], "%d/%m/%Y")
-            if item["dueDate"]:
-                item["dueDate"] = datetime.strptime(item["dueDate"], "%d/%m/%Y")
+            for field in ("startDate", "dueDate"):
+                value = item[field]
+                if not value:
+                    continue
+                try:
+                    item[field] = datetime.strptime(value, "%d/%m/%Y")
+                except ValueError:
+                    self.date_errors.setdefault(index, []).append(
+                        {"field": field, "message": "Enter a valid date in DD/MM/YYYY format."}
+                    )
         self.data = data
         self.apply_and_validate()
 
@@ -174,7 +182,9 @@ class OpenProjectImporterApp(App[int]):
         assert self.data is not None
         table = self.query_one("#table", WorkPackageTable)
         table.loading = True
-        results = await asyncio.to_thread(load_data, [dict(item) for item in self.data])
+        results = await asyncio.to_thread(
+            load_data, [dict(item) for item in self.data], row_errors=self.date_errors
+        )
         table.loading = False
         self.results = results
         self.update_ingest_button()
